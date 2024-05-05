@@ -120,6 +120,9 @@ int main(int argc, char *args[])
             case VpuEventType::EXIT:
                 cpu_inst->stop();
                 break;
+            case VpuEventType::JOYPAD_INTERRUPT:
+                cpu_inst->trigger_joypad_interrupt();
+                break;
             default:
                 break;
         }

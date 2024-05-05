@@ -66,6 +66,7 @@ public:
     bool is_running();
     void stop();
     void reset_state();
+    void trigger_joypad_interrupt();
     int get_tick_counter();
     //void print_state();
 protected:
@@ -119,6 +120,7 @@ protected:
     const uint16_t TMA_TIMER_INTERRUPT_MODULO_ADDRESS = 0xff06;
     const uint16_t TAC_TIMER_CONTROL_MEM_ADDRESS = 0xff07;
     const uint16_t TIMER_INTERRUPT_PTR_ADDR = 0x0050;
+    const uint16_t JOYPAD_INTERRUPT_PTR_ADDR = 0x0060;
 
     // Registers
     //  Accumulator

@@ -30,6 +30,19 @@ public:
     uint8_t stack_pop8(uint16_t &sp_val);
     uint16_t stack_pop(uint16_t &sp_val);
 
+    enum JOYPAD_BUTTONS {
+        A,
+        B,
+        START,
+        SELECT,
+        UP,
+        DOWN,
+        LEFT,
+        RIGHT,
+    };
+    bool joypad_state[8];
+    bool joypad_read_type;  // true == buttons, false == directions
+
     RamSubset get_character_ram();
     RamSubset get_bg_map_1();
     RamSubset get_bg_map_2();
@@ -58,6 +71,9 @@ public:
         // Interupts
     const uint16_t INTERRUPT_IF_REGISTER_ADDRESS = 0xff0f; // Flags to determine that interrupt has occurred
     const uint16_t INTERRUPT_IE_REGISTER_ADDRESS = 0xffff; // Interupt enable flags for different types of interrupts
+
+    // IO Register
+    const uint16_t IO_JOYPAD = 0xFF00;
 
 private:
     // @TODO Reduce this to exclude mappings to other

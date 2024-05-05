@@ -91,11 +91,64 @@ VpuEventType VPU::process_events() {
                 switch(event.key.keysym.sym) {
                     case SDLK_ESCAPE:
                         return VpuEventType::EXIT;
+                    case SDLK_LEFT:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::LEFT] = true;
+                        return VpuEventType::JOYPAD_INTERRUPT;
+                    case SDLK_RIGHT:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::RIGHT] = true;
+                        return VpuEventType::JOYPAD_INTERRUPT;
+                    case SDLK_UP:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::UP] = true;
+                        return VpuEventType::JOYPAD_INTERRUPT;
+                    case SDLK_DOWN:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::DOWN] = true;
+                        return VpuEventType::JOYPAD_INTERRUPT;
+                    case SDLK_RETURN:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::START] = true;
+                        return VpuEventType::JOYPAD_INTERRUPT;
+                    case SDLK_RSHIFT:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::START] = true;
+                        return VpuEventType::JOYPAD_INTERRUPT;
+                    case SDLK_a:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::B] = true;
+                        return VpuEventType::JOYPAD_INTERRUPT;
+                    case SDLK_s:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::A] = true;
+                        return VpuEventType::JOYPAD_INTERRUPT;
+                }
+                break;
+            case SDL_KEYUP:
+                switch(event.key.keysym.sym) {
+                    case SDLK_LEFT:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::LEFT] = false;
+                        break;
+                    case SDLK_RIGHT:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::RIGHT] = false;
+                        break;
+                    case SDLK_UP:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::UP] = false;
+                        break;
+                    case SDLK_DOWN:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::DOWN] = false;
+                        break;
+                    case SDLK_RETURN:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::START] = false;
+                        break;
+                    case SDLK_RSHIFT:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::START] = false;
+                        break;
+                    case SDLK_a:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::B] = false;
+                        break;
+                    case SDLK_s:
+                        this->ram->joypad_state[this->ram->JOYPAD_BUTTONS::A] = false;
+                        break;
                 }
         }
     }
     return VpuEventType::NONE;
 }
+
 
 // VPU ticks happen at ~ 4213440Hz - 4.213KHz
 // CPU ticks will be limited to 1MHz

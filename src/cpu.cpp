@@ -454,6 +454,36 @@ void CPU::check_interrupts() {
 
         return;
     }
+
+    // Check if joypad has been triggered and interrupt is enabled
+    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3) == 1U &&
+        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 3) == 1U)
+    {
+        // Reset interrupt user interrupt bit
+        this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3, 0);
+
+        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+            std::cout << "Got JOYPAD INTERRUPT!" << std::endl;
+
+        // Push current pointer to stack and update PC to
+        // interrupt address
+        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+        this->r_pc.set_value(this->JOYPAD_INTERRUPT_PTR_ADDR);
+
+        // Unset HALT state
+        this->halt_state = false;
+
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+        return;
+    }
+}
+
+
+// Trigger joypad interrupt event
+void CPU::trigger_joypad_interrupt()
+{
+    this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3, 1);
 }
 
 uint8_t CPU::execute_op_code(unsigned int op_val) {
