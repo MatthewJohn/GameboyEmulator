@@ -324,7 +324,7 @@ void CPU::increment_timer()
         if (timer_value == 0)
         {
             // Set timer interrupt
-            this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3, 1);
+            this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 2, 1);
             // Reset counter value back to moduli
             this->ram->set(
                 this->TIMA_TIMER_COUNTER_ADDRESS,
