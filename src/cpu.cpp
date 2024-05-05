@@ -176,6 +176,13 @@ int CPU::get_tick_counter()
 void CPU::tick() {
     this->tick_counter ++;
 
+    // If currently in an operation,
+    // decrement the ticks and move on
+    if (this->current_op_ticks > 0x00) {
+        this->current_op_ticks --;
+        return;
+    }
+
     if (this->current_op_ticks == 0) {
         if (DEBUG_EVERY != 1 && this->tick_counter % DEBUG_EVERY == 0)
             std::cout << this->tick_counter << " Tick: " << std::hex << this->r_pc.get_value() << ", SP: " << this->r_sp.get_value() << std::endl;
@@ -226,13 +233,6 @@ void CPU::tick() {
         this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
     if (this->interrupt_state == this->INTERRUPT_STATE::PENDING_ENABLE)
         this->interrupt_state = this->INTERRUPT_STATE::ENABLED;
-
-    // If currently in an operation,
-    // decrement the ticks and move on
-    if (this->current_op_ticks > 0x00) {
-        this->current_op_ticks --;
-        return;
-    }
 
     if (!this->halt_state)
     {
@@ -403,6 +403,9 @@ void CPU::check_interrupts() {
 
         this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
 
+        // Set delay for handling 5 cycles, see:
+        this->current_op_ticks = 5;
+
         // Do not process any more interrupts
         return;
     }
@@ -426,6 +429,8 @@ void CPU::check_interrupts() {
         this->halt_state = false;
 
         this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+        this->current_op_ticks = 5;
 
         // Do not process any more interrupts
         return;
@@ -452,6 +457,8 @@ void CPU::check_interrupts() {
 
         this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
 
+        this->current_op_ticks = 5;
+
         return;
     }
 
@@ -474,6 +481,8 @@ void CPU::check_interrupts() {
         this->halt_state = false;
 
         this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+        this->current_op_ticks = 5;
 
         return;
     }
