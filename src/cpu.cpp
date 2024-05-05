@@ -390,6 +390,8 @@ void CPU::check_interrupts() {
         
         this->halt_state = false;
 
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
         // Do not process any more interrupts
         return;
     }
@@ -411,6 +413,8 @@ void CPU::check_interrupts() {
         this->r_pc.set_value(this->LCDC_STATUS_INTERRUPT_PTR_ADDR);
 
         this->halt_state = false;
+
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
 
         // Do not process any more interrupts
         return;
@@ -434,6 +438,8 @@ void CPU::check_interrupts() {
 
         // Unset HALT state
         this->halt_state = false;
+
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
 
         return;
     }
