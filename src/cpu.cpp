@@ -1447,7 +1447,7 @@ uint8_t CPU::execute_op_code(unsigned int op_val) {
             t = 16;
             break;
         case 0xe8:
-            this->op_Add(&this->r_sp, this->get_inc_pc_val8s());
+            this->r_sp.set_value(this->op_Add(this->r_sp.get_value(), convert_signed_uint8_to_signed_int(this->get_inc_pc_val8())));
             t = 16;
             break;
         case 0xe9:
@@ -1499,13 +1499,7 @@ uint8_t CPU::execute_op_code(unsigned int op_val) {
             t = 16;
             break;
         case 0xf8:
-            this->op_Load(&this->r_hl, (uint16_t)(this->r_sp.get_value() + this->get_inc_pc_val8s()));
-            // Special OP, set registers after load
-            this->set_register_bit(&this->r_f, this->ZERO_FLAG_BIT, 0U);
-            this->set_register_bit(&this->r_f, this->SUBTRACT_FLAG_BIT, 0U);
-            // @TODO Verify these two
-            this->set_register_bit(&this->r_f, this->HALF_CARRY_FLAG_BIT, 0U);
-            this->set_register_bit(&this->r_f, this->CARRY_FLAG_BIT, 0U);
+            this->r_hl.set_value(this->op_Add(this->r_sp.get_value(), convert_signed_uint8_to_signed_int(this->get_inc_pc_val8())));
             t = 12;
             break;
         case 0xf9:
@@ -2481,13 +2475,17 @@ void CPU::set_half_carry(uint16_t original_val, uint16_t input) {
         (((original_val & 0x000f) + (input & 0x000f)) & 0x0010) == 0x0010 ? 1U : 0U);
 }
 void CPU::set_half_carry16(uint16_t original_val, uint16_t input) {
-    // @TODO Check this implimentation
+    // According to https://stackoverflow.com/questions/57958631/game-boy-half-carry-flag-and-16-bit-instructions-especially-opcode-0xe8,
+    // For 16-bit operations, half carry is *still* bits 3->4
+    // Have switched to use set_half_carry
     this->set_register_bit(
         &this->r_f,
         this->HALF_CARRY_FLAG_BIT,
         // XOR the original and new values' 5th BIT.
         // This means it will result in half carry if the value has changed.
-        (((original_val & 0x0fff) + (input & 0x0fff)) & 0x1000) ? 1U : 0U);
+        // (((original_val & 0x0f) + (input & 0x0f)) & 0x10) ? 1U : 0U);
+        // Test carry from bit 11
+        (((original_val & 0x0fff) + (input & 0x0fff)) & 0x1000) > 0U ? 1U : 0U);
 }
 void CPU::set_half_carry_sub(uint8_t original_val, uint8_t input) {
     // @TODO Check this implimentation
@@ -2528,6 +2526,7 @@ uint8_t CPU::get_inc_pc_val8()
     if (DEBUG || this->stepped_in)
         std::cout << "Got PC value from RAM: " << std::hex << (unsigned int)ori_val << " at " << (unsigned int)this->r_pc.get_value() << std::endl;
     uint8_t val;
+    // @TODO Why?!
     memcpy(&val, &ori_val, 1);
     this->r_pc.set_value(this->r_pc.get_value() + 1);
     return val;
@@ -2792,17 +2791,29 @@ inline void CPU::op_Add(combined_reg *dest, uint32_t src) {
         (0x01 & this->data_conv32.bit16[1]) >> 0);
 }
 
-void CPU::op_Add(reg16 *dest, unsigned int val) {
+uint16_t CPU::op_Add(uint16_t original_value, int8_t val) {
+    this->data_conv32.bit16[0] = original_value;
+    this->data_conv32.bit16[1] = 0;
     // Add to value of dest
-    uint32_t res = (unsigned int)(0x00000000 | dest->get_value()) + (signed int)val;
-    // Reset subtract/zero flags
-    this->set_zero_flag(0x00);
+    uint16_t compare_val = (uint8_t)val;
+    if (val < 0) {
+        compare_val = 0xFFFF - (-1 - val);
+    }
+    this->data_conv32.bit32[0] += compare_val;
+
+    // Do not change zero flag, as some instructions do not change it (e.g. 09, 19, 29, 39)
+    // Reset subtract flag
     this->set_register_bit(&this->r_f, this->SUBTRACT_FLAG_BIT, 0U);
+    this->set_register_bit(&this->r_f, this->ZERO_FLAG_BIT, 0U);
+
+    // Set carry flag based on carry from LS byte operation
     this->set_register_bit(
         &this->r_f, this->CARRY_FLAG_BIT,
-        (0x00010000 & res) >> 16);
-    this->set_half_carry16(dest->get_value(), val);
-    dest->set_value((uint8_t)(res & 0x0000ffff));
+        (((compare_val & 0xFF) + (original_value & 0xFF)) & 0x100) == 0x100 ? 1U : 0U);
+
+    // Set half-carry flag based on carry from LS byte operation
+    this->set_half_carry(original_value & 0xFF, compare_val & 0xFF);
+    return this->data_conv32.bit16[0];
 }
 void CPU::op_Add(reg16 *dest) {
     // Get byte from next byte, treat as signed 8-bit value
