@@ -210,7 +210,7 @@ void CPU::tick() {
     uint16_t repeat_instruction_addr = 0;
     if (this->halt_duplicate_instruction)
     {
-        std::cout << "Hanlding halt without DI";
+        std::cout << "Hanlding halt without DI" << std::endl;
         this->halt_duplicate_instruction = false;
         repeat_instruction_addr = this->r_pc.get_value();
     }
@@ -220,7 +220,6 @@ void CPU::tick() {
     if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
             this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
     {
-        std::cout <<"Checking interuptts!" << std::endl;
         if (!this->cb_state)
             this->check_interrupts();
         else
@@ -274,7 +273,7 @@ void CPU::tick() {
     if (repeat_instruction_addr != 0)
     {
         this->r_pc.set_value(repeat_instruction_addr);
-        std::cout <<"Flipping back";
+        std::cout <<"Flipping back" << std::endl;
     }
 }
 
@@ -2949,18 +2948,18 @@ void CPU::op_Sub(uint8_t src) {
 //        this->set_register_bit(&this->r_f, this->CARRY_FLAG_BIT, 0U);
 //    }
 
-    if (this->op_val == 0xde) {
-    std::cout << std::endl;
-    std::cout << std::hex << "original value: " << (unsigned int)original_val << std::endl;
+    // if (this->op_val == 0xde) {
+    // std::cout << std::endl;
+    // std::cout << std::hex << "original value: " << (unsigned int)original_val << std::endl;
 
-    std::cout << std::hex << "value to remove: " << (unsigned int)src << std::endl;
+    // std::cout << std::hex << "value to remove: " << (unsigned int)src << std::endl;
 
-    std::cout << std::hex << "output value: " << (unsigned int)this->r_a.get_value() << std::endl;
-    std::cout << std::hex << "carry: " << (unsigned int)this->get_carry_flag() << std::endl;
-    std::cout << std::hex << "hary-carry: " << (unsigned int)this->get_half_carry_flag() << std::endl;
-    std::cout << std::hex << "zero: " << (unsigned int)this->get_zero_flag() << std::endl;
-    std::cout << std::hex << "subbtract: " << (unsigned int)this->get_subtract_flag() << std::endl;
-    }
+    // std::cout << std::hex << "output value: " << (unsigned int)this->r_a.get_value() << std::endl;
+    // std::cout << std::hex << "carry: " << (unsigned int)this->get_carry_flag() << std::endl;
+    // std::cout << std::hex << "hary-carry: " << (unsigned int)this->get_half_carry_flag() << std::endl;
+    // std::cout << std::hex << "zero: " << (unsigned int)this->get_zero_flag() << std::endl;
+    // std::cout << std::hex << "subbtract: " << (unsigned int)this->get_subtract_flag() << std::endl;
+    // }
 }
 
 void CPU::op_SBC(reg8 *src)

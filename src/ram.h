@@ -68,7 +68,7 @@ public:
     const uint16_t LCDC_WY_ADDR      = (uint16_t)0xff4a; // Window y position
     const uint16_t LCDC_WX_ADDR      = (uint16_t)0xff4b; // Window x position
     
-        // Interupts
+    // Interupts
     const uint16_t INTERRUPT_IF_REGISTER_ADDRESS = 0xff0f; // Flags to determine that interrupt has occurred
     const uint16_t INTERRUPT_IE_REGISTER_ADDRESS = 0xffff; // Interupt enable flags for different types of interrupts
 
