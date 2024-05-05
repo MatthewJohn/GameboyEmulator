@@ -194,6 +194,27 @@ void CPU::tick() {
         }
     }
 
+    //    if (this->get_timer_state())
+        this->increment_timer();
+
+    // Does this need to go after processing the current instruction?
+    // Check for interrupts if internal state is true
+    if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
+    {
+        if (!this->cb_state)
+            this->check_interrupts();
+        else
+            std::cout <<"IGNOREING INTERUPT DUE TO CB_STATE!" << std::endl;
+    }
+
+    // Check if interrupt state is in a pending state
+    // and move to actual state, since a clock cycle has been waited
+    if (this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+    if (this->interrupt_state == this->INTERRUPT_STATE::PENDING_ENABLE)
+        this->interrupt_state = this->INTERRUPT_STATE::ENABLED;
+
     // If currently in an operation,
     // decrement the ticks and move on
     if (this->current_op_ticks > 0x00) {
@@ -236,30 +257,14 @@ void CPU::tick() {
 
         this->debug_post_tick();
     }
-
-    //    if (this->get_timer_state())
-        this->increment_timer();
-
-    // Does this need to go after processing the current instruction?
-    // Check for interrupts if internal state is true
-    if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
-            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
+    else
     {
-        if (!this->cb_state)
-            this->check_interrupts();
+        if (this->interrupt_state == this->INTERRUPT_STATE::DISABLED)
+        {
+            std::cout << "Disblaing halt state - interupts not enabled" << std::endl;
+            this->halt_state = false;
+        }
     }
-    else if (this->halt_state)
-    {
-        std::cout << "Disblaing halt state - interupts not enabled" << std::endl;
-        this->halt_state = false;
-    }
-
-    // Check if interrupt state is in a pending state
-    // and move to actual state, since a clock cycle has been waited
-    if (this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
-    if (this->interrupt_state == this->INTERRUPT_STATE::PENDING_ENABLE)
-        this->interrupt_state = this->INTERRUPT_STATE::ENABLED;
 }
 
 void CPU::debug_op_codes(unsigned int op_val)
