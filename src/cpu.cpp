@@ -193,9 +193,6 @@ void CPU::tick() {
             std::cin.get();
         }
     }
-    
-//    if (this->get_timer_state())
-    this->increment_timer();
 
     // If currently in an operation,
     // decrement the ticks and move on
@@ -204,44 +201,58 @@ void CPU::tick() {
         return;
     }
 
-    // Determine stepped-in before PC is incremented
-    if (this->current_op_ticks == 0 && (STEPIN == 1 || (STEPIN + 1) == this->r_pc.get_value() ||
-        STEPIN == this->r_pc.get_value()) && STEPIN != 0)
+    if (!this->halt_state)
     {
-        std::cout << std::hex << (unsigned int)this->ram->get_val((uint16_t)0x8010) <<
-                                 (unsigned int)this->ram->get_val(0x8011) <<
-                                 (unsigned int)this->ram->get_val(0x8012) <<
-                                 (unsigned int)this->ram->get_val(0x8013) << std::endl;
-        this->stepped_in = true;
+        // Determine stepped-in before PC is incremented
+        if (this->current_op_ticks == 0 && (STEPIN == 1 || (STEPIN + 1) == this->r_pc.get_value() ||
+            STEPIN == this->r_pc.get_value()) && STEPIN != 0)
+        {
+            std::cout << std::hex << (unsigned int)this->ram->get_val((uint16_t)0x8010) <<
+                                    (unsigned int)this->ram->get_val(0x8011) <<
+                                    (unsigned int)this->ram->get_val(0x8012) <<
+                                    (unsigned int)this->ram->get_val(0x8013) << std::endl;
+            this->stepped_in = true;
+        }
+
+        // Read value from memory, incrementing PC
+        this->op_val = (unsigned int)this->get_inc_pc_val8();
+
+        if (DEBUG_OP_CODES || (DEBUG_SINGLE_OP_CODE != 0x00 && this->op_val == DEBUG_SINGLE_OP_CODE) || this->stepped_in || DEBUG)
+            this->debug_op_codes(this->op_val);
+
+        if (this->cb_state) {
+            this->current_op_ticks = this->execute_cb_code(this->op_val);
+            this->cb_state = false;
+        } else {
+            this->current_op_ticks = this->execute_op_code(this->op_val);
+        }
+
+        // Stop runnign when we hit the start of the ROM
+        unsigned int current_pc = (unsigned int)this->r_pc.get_value();
+        if ((current_pc == 0x0100) && STOP_BEFORE_ROM) {
+            this->running = false;
+            std::cout << "HIT the start of the ROM!" << std::endl;
+        }
+
+        this->debug_post_tick();
     }
 
-    // Read value from memory, incrementing PC
-    this->op_val = (unsigned int)this->get_inc_pc_val8();
-
-    if (DEBUG_OP_CODES || (DEBUG_SINGLE_OP_CODE != 0x00 && this->op_val == DEBUG_SINGLE_OP_CODE) || this->stepped_in || DEBUG)
-        this->debug_op_codes(this->op_val);
-
-    if (this->cb_state) {
-        this->current_op_ticks = this->execute_cb_code(this->op_val);
-        this->cb_state = false;
-    } else {
-        this->current_op_ticks = this->execute_op_code(this->op_val);
-    }
-
-    // Stop runnign when we hit the start of the ROM
-    unsigned int current_pc = (unsigned int)this->r_pc.get_value();
-    if ((current_pc == 0x0100) && STOP_BEFORE_ROM) {
-        this->running = false;
-        std::cout << "HIT the start of the ROM!" << std::endl;
-    }
-
-    this->debug_post_tick();
+    //    if (this->get_timer_state())
+        this->increment_timer();
 
     // Does this need to go after processing the current instruction?
     // Check for interrupts if internal state is true
     if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
             this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
-        this->check_interrupts();
+    {
+        if (!this->cb_state)
+            this->check_interrupts();
+    }
+    else if (this->halt_state)
+    {
+        std::cout << "Disblaing halt state - interupts not enabled" << std::endl;
+        this->halt_state = false;
+    }
 
     // Check if interrupt state is in a pending state
     // and move to actual state, since a clock cycle has been waited
@@ -249,9 +260,6 @@ void CPU::tick() {
         this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
     if (this->interrupt_state == this->INTERRUPT_STATE::PENDING_ENABLE)
         this->interrupt_state = this->INTERRUPT_STATE::ENABLED;
-
-    if (this->halt_state)
-        return;
 }
 
 void CPU::debug_op_codes(unsigned int op_val)
@@ -372,6 +380,8 @@ void CPU::check_interrupts() {
         this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
         this->r_pc.set_value(this->VBLANK_INTERRUPT_PTR_ADDR);
         
+        this->halt_state = false;
+
         // Do not process any more interrupts
         return;
     }
@@ -392,6 +402,8 @@ void CPU::check_interrupts() {
         this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
         this->r_pc.set_value(this->LCDC_STATUS_INTERRUPT_PTR_ADDR);
 
+        this->halt_state = false;
+
         // Do not process any more interrupts
         return;
     }
@@ -411,6 +423,9 @@ void CPU::check_interrupts() {
         // interrupt address
         this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
         this->r_pc.set_value(this->TIMER_INTERRUPT_PTR_ADDR);
+
+        // Unset HALT state
+        this->halt_state = false;
 
         return;
     }
