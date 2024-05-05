@@ -176,6 +176,9 @@ int CPU::get_tick_counter()
 void CPU::tick() {
     this->tick_counter ++;
 
+    //    if (this->get_timer_state())
+    this->increment_timer();
+
     // If currently in an operation,
     // decrement the ticks and move on
     if (this->current_op_ticks > 0x00) {
@@ -211,9 +214,6 @@ void CPU::tick() {
         this->halt_duplicate_instruction = false;
         repeat_instruction_addr = this->r_pc.get_value();
     }
-
-    //    if (this->get_timer_state())
-        this->increment_timer();
 
     // Does this need to go after processing the current instruction?
     // Check for interrupts if internal state is true
