@@ -257,14 +257,6 @@ void CPU::tick() {
 
         this->debug_post_tick();
     }
-    else
-    {
-        if (this->interrupt_state == this->INTERRUPT_STATE::DISABLED)
-        {
-            std::cout << "Disblaing halt state - interupts not enabled" << std::endl;
-            this->halt_state = false;
-        }
-    }
 }
 
 void CPU::debug_op_codes(unsigned int op_val)
@@ -3358,9 +3350,16 @@ void CPU::op_RST(uint16_t memory_addr) {
 ////////////////////////// halty-waity-related OPs //////////////////////////
 
 void CPU::op_Halt() {
-    // Set DI state to pending, e.g.
-    // perform one more command before halting
-    this->halt_state = true;
+    // Halt CPU, if interrupts are enabled
+    if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED)
+    {
+        this->halt_state = true;
+    }
+    else
+    {
+        // Otherwise, skip an instruction
+        this->r_pc.set_value(this->r_pc.get_value() + 1U);
+    }
 }
 
 void CPU::op_EI() {
