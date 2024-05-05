@@ -139,6 +139,7 @@ void CPU::reset_state()
 
     this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
     this->halt_state = false;
+    this->halt_duplicate_instruction = false;
 
     this->r_sp.set_value(0xfffe);
     this->r_pc.set_value(0x00);
@@ -194,6 +195,16 @@ void CPU::tick() {
         }
     }
 
+    // If just handled a HALT without DI enabled,
+    // repeat *this* instruction
+    uint16_t repeat_instruction_addr = 0;
+    if (this->halt_duplicate_instruction)
+    {
+        std::cout << "Hanlding halt without DI";
+        this->halt_duplicate_instruction = false;
+        repeat_instruction_addr = this->r_pc.get_value();
+    }
+
     //    if (this->get_timer_state())
         this->increment_timer();
 
@@ -202,6 +213,7 @@ void CPU::tick() {
     if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
             this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
     {
+        std::cout <<"Checking interuptts!" << std::endl;
         if (!this->cb_state)
             this->check_interrupts();
         else
@@ -256,6 +268,13 @@ void CPU::tick() {
         }
 
         this->debug_post_tick();
+    }
+
+    // If the previous halt caused this instruction to be repeated, handle so
+    if (repeat_instruction_addr != 0)
+    {
+        this->r_pc.set_value(repeat_instruction_addr);
+        std::cout <<"Flipping back";
     }
 }
 
@@ -3358,7 +3377,7 @@ void CPU::op_Halt() {
     else
     {
         // Otherwise, skip an instruction
-        this->r_pc.set_value(this->r_pc.get_value() + 1U);
+        this->halt_duplicate_instruction = true;
     }
 }
 

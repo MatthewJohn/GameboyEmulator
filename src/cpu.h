@@ -77,6 +77,7 @@ protected:
     };
     INTERRUPT_STATE interrupt_state;
     bool halt_state;
+    bool halt_duplicate_instruction;
     bool cb_state;
     bool stepped_in;
     unsigned int timer_itx;
