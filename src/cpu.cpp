@@ -357,8 +357,8 @@ void CPU::print_state_m() {
 void CPU::check_interrupts() {
 
     // Check if VLBANK has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 0) &&
-        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 0))
+    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 0) == 1U &&
+        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 0) == 1U)
     {
 
         // Reset interrupt user interrupt bit
@@ -378,8 +378,8 @@ void CPU::check_interrupts() {
 
 
     // Check if LCD Status has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 1) &&
-        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 1))
+    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 1) == 1U &&
+        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 1) == 1U)
     {
         // Reset interrupt user interrupt bit
         this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 1, 0);
@@ -398,8 +398,8 @@ void CPU::check_interrupts() {
 
 
     // Check if timer has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 2) &&
-        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 2))
+    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 2) == 1U &&
+        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 2) == 1U)
     {
         // Reset interrupt user interrupt bit
         this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3, 0);
