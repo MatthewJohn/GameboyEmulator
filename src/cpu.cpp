@@ -317,11 +317,11 @@ void CPU::increment_timer()
     if (this->timer_itx >= (this->CPU_FREQ / freq))
     {
         this->timer_itx = 0;
-        this->ram->inc(this->TIMA_TIMER_COUNTER_ADDRESS);
+        uint8_t timer_value = this->ram->inc(this->TIMA_TIMER_COUNTER_ADDRESS);
         //std::cout << "Timer tick!" << std::endl;
         
         // Check if timer overflowed
-        if (this->get_timer_state() && this->ram->get_val(this->TIMA_TIMER_COUNTER_ADDRESS) == 0)
+        if (timer_value == 0)
         {
             // Set timer interrupt
             this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3, 1);
