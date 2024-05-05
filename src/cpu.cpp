@@ -304,6 +304,11 @@ bool CPU::get_timer_state()
 
 void CPU::increment_timer()
 {
+    if (!this->get_timer_state())
+    {
+        return;
+    }
+
     unsigned int freq = this->TIMER_FREQ[this->ram->get_val(this->TAC_TIMER_CONTROL_MEM_ADDRESS) & 0x03];
     this->timer_itx ++;
 //    std::cout << "INcrmeenting timer!" << std::endl;
