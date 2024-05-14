@@ -215,15 +215,14 @@ void CPU::tick() {
         repeat_instruction_addr = this->r_pc.get_value();
     }
 
-    // Does this need to go after processing the current instruction?
-    // Check for interrupts if internal state is true
-    if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
-            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
+    // Check for interrupts
+    if (!this->cb_state)
     {
-        if (!this->cb_state)
-            this->check_interrupts();
-        else
-            std::cout <<"IGNOREING INTERUPT DUE TO CB_STATE!" << std::endl;
+        this->check_interrupts();
+    }
+    else
+    {
+        std::cout <<"IGNOREING INTERUPT DUE TO CB_STATE!" << std::endl;
     }
 
     // Check if interrupt state is in a pending state
@@ -382,108 +381,130 @@ void CPU::print_state_m() {
 
 void CPU::check_interrupts() {
 
-    // Check if VLBANK has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 0) == 1U &&
-        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 0) == 1U)
+    // Check if VLBANK has been triggered
+    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 0) == 1U)
     {
-
         // Reset interrupt user interrupt bit
         this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 0, 0);
 
-        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
-            std::cout << "Got VLBANK INTERRUPT!" << std::endl;
+        // Check if master interrupt is enabled and user interrupt is enabled
+        if ((this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE) &&
+            this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 0) == 1U)
+        {
+            if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+                std::cout << "Got VLBANK INTERRUPT!" << std::endl;
 
-        // Push current pointer to stack and update PC to
-        // interrupt address
-        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
-        this->r_pc.set_value(this->VBLANK_INTERRUPT_PTR_ADDR);
-        
-        this->halt_state = false;
+            // Push current pointer to stack and update PC to
+            // interrupt address
+            this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+            this->r_pc.set_value(this->VBLANK_INTERRUPT_PTR_ADDR);
+            
+            this->halt_state = false;
 
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+            this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
 
-        // Set delay for handling 5 cycles, see:
-        this->current_op_ticks = 5;
+            // Set delay for handling 5 cycles, see:
+            this->current_op_ticks = 5;
 
-        // Do not process any more interrupts
-        return;
+            // Do not process any more interrupts
+            return;
+        }
     }
 
 
     // Check if LCD Status has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 1) == 1U &&
-        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 1) == 1U)
+    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 1) == 1U)
     {
         // Reset interrupt user interrupt bit
         this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 1, 0);
 
-        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
-            std::cout << "Got STAT INTERRUPT!" << std::endl;
+        // Check if master interrupt is enabled and user interrupt is enabled
+        if ((this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE) &&
+            this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 1) == 1U)
+        {
 
-        // Push current pointer to stack and update PC to
-        // interrupt address
-        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
-        this->r_pc.set_value(this->LCDC_STATUS_INTERRUPT_PTR_ADDR);
+            if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+                std::cout << "Got STAT INTERRUPT!" << std::endl;
 
-        this->halt_state = false;
+            // Push current pointer to stack and update PC to
+            // interrupt address
+            this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+            this->r_pc.set_value(this->LCDC_STATUS_INTERRUPT_PTR_ADDR);
 
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+            this->halt_state = false;
 
-        this->current_op_ticks = 5;
+            this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
 
-        // Do not process any more interrupts
-        return;
+            this->current_op_ticks = 5;
+
+            // Do not process any more interrupts
+            return;
+        }
     }
 
 
     // Check if timer has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 2) == 1U &&
-        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 2) == 1U)
+    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 2) == 1U)
     {
         // Reset interrupt user interrupt bit
         this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 2, 0);
 
-        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
-            std::cout << "Got TIMER INTERRUPT!" << std::endl;
+        // Check if master interrupt is enabled and user interrupt is enabled
+        if ((this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE) &&
+            this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 2) == 1U)
+        {
 
-        // Push current pointer to stack and update PC to
-        // interrupt address
-        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
-        this->r_pc.set_value(this->TIMER_INTERRUPT_PTR_ADDR);
+            if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+                std::cout << "Got TIMER INTERRUPT!" << std::endl;
 
-        // Unset HALT state
-        this->halt_state = false;
+            // Push current pointer to stack and update PC to
+            // interrupt address
+            this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+            this->r_pc.set_value(this->TIMER_INTERRUPT_PTR_ADDR);
 
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+            // Unset HALT state
+            this->halt_state = false;
 
-        this->current_op_ticks = 5;
+            this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
 
-        return;
+            this->current_op_ticks = 5;
+
+            return;
+        }
     }
 
     // Check if joypad has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3) == 1U &&
-        this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 3) == 1U)
+    if (this->ram->get_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3) == 1U)
     {
         // Reset interrupt user interrupt bit
         this->ram->set_ram_bit(this->ram->INTERRUPT_IF_REGISTER_ADDRESS, 3, 0);
 
-        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
-            std::cout << "Got JOYPAD INTERRUPT!" << std::endl;
+        // Check if master interrupt is enabled and user interrupt is enabled
+        if ((this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE) &&
+            this->ram->get_ram_bit(this->ram->INTERRUPT_IE_REGISTER_ADDRESS, 3) == 1U)
+        {
 
-        // Push current pointer to stack and update PC to
-        // interrupt address
-        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
-        this->r_pc.set_value(this->JOYPAD_INTERRUPT_PTR_ADDR);
+            if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+                std::cout << "Got JOYPAD INTERRUPT!" << std::endl;
 
-        // Unset HALT state
-        this->halt_state = false;
+            // Push current pointer to stack and update PC to
+            // interrupt address
+            this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+            this->r_pc.set_value(this->JOYPAD_INTERRUPT_PTR_ADDR);
 
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+            // Unset HALT state
+            this->halt_state = false;
 
-        this->current_op_ticks = 5;
+            this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
 
-        return;
+            this->current_op_ticks = 5;
+
+            return;
+        }
     }
 }
 
