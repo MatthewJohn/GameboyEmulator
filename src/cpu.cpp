@@ -139,6 +139,7 @@ void CPU::reset_state()
 
     this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
     this->halt_state = false;
+    this->halt_duplicate_instruction = false;
 
     this->r_sp.set_value(0xfffe);
     this->r_pc.set_value(0x00);
@@ -187,6 +188,16 @@ int CPU::get_tick_counter()
 void CPU::tick() {
     this->tick_counter ++;
 
+    //    if (this->get_timer_state())
+    this->increment_timer();
+
+    // If currently in an operation,
+    // decrement the ticks and move on
+    if (this->current_op_ticks > 0x00) {
+        this->current_op_ticks --;
+        return;
+    }
+
     if (this->current_op_ticks == 0) {
         if (DEBUG_EVERY != 1 && this->tick_counter % DEBUG_EVERY == 0)
             std::cout << this->tick_counter << " Tick: " << std::hex << this->r_pc.get_value() << ", SP: " << this->r_sp.get_value() << std::endl;
@@ -206,13 +217,26 @@ void CPU::tick() {
         }
     }
 
-    if (this->get_timer_state())
-        this->increment_timer();
-    
+    // If just handled a HALT without DI enabled,
+    // repeat *this* instruction
+    uint16_t repeat_instruction_addr = 0;
+    if (this->halt_duplicate_instruction)
+    {
+        std::cout << "Hanlding halt without DI" << std::endl;
+        this->halt_duplicate_instruction = false;
+        repeat_instruction_addr = this->r_pc.get_value();
+    }
+
+    // Does this need to go after processing the current instruction?
     // Check for interrupts if internal state is true
     if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
             this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
-        this->check_interrupts();
+    {
+        if (!this->cb_state)
+            this->check_interrupts();
+        else
+            std::cout <<"IGNOREING INTERUPT DUE TO CB_STATE!" << std::endl;
+    }
 
     // Check if interrupt state is in a pending state
     // and move to actual state, since a clock cycle has been waited
@@ -221,48 +245,48 @@ void CPU::tick() {
     if (this->interrupt_state == this->INTERRUPT_STATE::PENDING_ENABLE)
         this->interrupt_state = this->INTERRUPT_STATE::ENABLED;
 
-    if (this->halt_state)
-        return;
-
-    // Determine stepped-in before PC is incremented
-    if (this->current_op_ticks == 0 && (STEPIN == 1 || (STEPIN + 1) == this->r_pc.get_value() ||
-        STEPIN == this->r_pc.get_value()) && STEPIN != 0)
+    if (!this->halt_state)
     {
-        std::cout << std::hex << (unsigned int)this->ram->get_val((uint16_t)0x8010) <<
-                                 (unsigned int)this->ram->get_val(0x8011) <<
-                                 (unsigned int)this->ram->get_val(0x8012) <<
-                                 (unsigned int)this->ram->get_val(0x8013) << std::endl;
-        this->stepped_in = true;
+        // Determine stepped-in before PC is incremented
+        if (this->current_op_ticks == 0 && (STEPIN == 1 || (STEPIN + 1) == this->r_pc.get_value() ||
+            STEPIN == this->r_pc.get_value()) && STEPIN != 0)
+        {
+            std::cout << std::hex << (unsigned int)this->ram->get_val((uint16_t)0x8010) <<
+                                    (unsigned int)this->ram->get_val(0x8011) <<
+                                    (unsigned int)this->ram->get_val(0x8012) <<
+                                    (unsigned int)this->ram->get_val(0x8013) << std::endl;
+            this->stepped_in = true;
+        }
+
+        // Read value from memory, incrementing PC
+        this->op_val = (unsigned int)this->get_inc_pc_val8();
+
+        if (DEBUG_OP_CODES || (DEBUG_SINGLE_OP_CODE != 0x00 && this->op_val == DEBUG_SINGLE_OP_CODE) || this->stepped_in || DEBUG)
+            this->debug_op_codes(this->op_val);
+
+        if (this->cb_state) {
+            this->current_op_ticks = this->execute_cb_code(this->op_val);
+            this->cb_state = false;
+        } else {
+            this->current_op_ticks = this->execute_op_code(this->op_val);
+        }
+
+        // Stop runnign when we hit the start of the ROM
+        unsigned int current_pc = (unsigned int)this->r_pc.get_value();
+        if ((current_pc == 0x0100) && STOP_BEFORE_ROM) {
+            this->running = false;
+            std::cout << "HIT the start of the ROM!" << std::endl;
+        }
+
+        this->debug_post_tick();
     }
 
-    // If currently in an operation,
-    // decrement the ticks and move on
-    if (this->current_op_ticks > 0x00) {
-        this->current_op_ticks --;
-        return;
+    // If the previous halt caused this instruction to be repeated, handle so
+    if (repeat_instruction_addr != 0)
+    {
+        this->r_pc.set_value(repeat_instruction_addr);
+        std::cout <<"Flipping back" << std::endl;
     }
-
-    // Read value from memory, incrementing PC
-    this->op_val = (unsigned int)this->get_inc_pc_val8();
-
-    if (DEBUG_OP_CODES || (DEBUG_SINGLE_OP_CODE != 0x00 && this->op_val == DEBUG_SINGLE_OP_CODE) || this->stepped_in || DEBUG)
-        this->debug_op_codes(this->op_val);
-
-    if (this->cb_state) {
-        this->current_op_ticks = this->execute_cb_code(this->op_val);
-        this->cb_state = false;
-    } else {
-        this->current_op_ticks = this->execute_op_code(this->op_val);
-    }
-
-    // Stop runnign when we hit the start of the ROM
-    unsigned int current_pc = (unsigned int)this->r_pc.get_value();
-    if ((current_pc == 0x0100) && STOP_BEFORE_ROM) {
-        this->running = false;
-        std::cout << "HIT the start of the ROM!" << std::endl;
-    }
-
-    this->debug_post_tick();
 }
 
 void CPU::debug_op_codes(unsigned int op_val)
@@ -315,26 +339,35 @@ bool CPU::get_timer_state()
 
 void CPU::increment_timer()
 {
-    unsigned int freq = this->TIMER_FREQ[this->ram->get_val(TAC_TIMER_CONTROL_MEM_ADDRESS) & 0x03];
+    // if (!this->get_timer_state())
+    // {
+    //     return;
+    // }
 
+    unsigned int freq = this->TIMER_FREQ[this->ram->get_val(TAC_TIMER_CONTROL_MEM_ADDRESS) & 0x03];
     this->ram->timer_itx ++;
 
-    // Set internal divider value to top byte of internal timer
-    this->ram->v_set(DIV_TIMER_DIVIDER_ADDRESS, (this->ram->timer_itx >> 4) & 0xff);
+    // // Set internal divider value to top byte of internal timer
+    // this->ram->v_set(DIV_TIMER_DIVIDER_ADDRESS, (this->ram->timer_itx >> 4) & 0xff);
 
+    // std::cout << "INcrmeenting timer!" << std::endl;
     // If CPU count since last tick is greater/equal to CPU frequency/timer frequency
     // increment timer in mem
-    if (this->ram->timer_itx >= (this->CPU_FREQ / freq))
+    if (
+        this->get_timer_state() &&
+        this->ram->timer_itx >= (this->CPU_FREQ / freq)
+    )
     {
         this->ram->timer_itx = 0;
-        this->ram->v_set(DIV_TIMER_DIVIDER_ADDRESS, 0);
-        this->ram->inc(TIMA_TIMER_COUNTER_ADDRESS);
+        uint8_t timer_value = this->ram->inc(TIMA_TIMER_COUNTER_ADDRESS);
+        //this->ram->v_set(DIV_TIMER_DIVIDER_ADDRESS, 0);
+        //std::cout << "Timer tick!" << std::endl;
         
-        // Check if TIMA overflowed
-        if (this->ram->get_val(TIMA_TIMER_COUNTER_ADDRESS) == 0)
+        // Check if timer overflowed
+        if (timer_value == 255)
         {
             // Set timer interrupt
-            this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 3, 1);
+            this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 2, 1);
             // Reset counter value back to moduli
             this->ram->set(
                 TIMA_TIMER_COUNTER_ADDRESS,
@@ -367,8 +400,8 @@ void CPU::print_state_m() {
 void CPU::check_interrupts() {
 
     // Check if VLBANK has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 0) &&
-        this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 0))
+    if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 0) == 1U &&
+        this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 0) == 1U)
     {
 
         // Reset interrupt user interrupt bit
@@ -381,6 +414,13 @@ void CPU::check_interrupts() {
         // interrupt address
         this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
         this->r_pc.set_value(VBLANK_INTERRUPT_PTR_ADDR);
+        
+        this->halt_state = false;
+
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+        // Set delay for handling 5 cycles, see:
+        this->current_op_ticks = 5;
 
         // Do not process any more interrupts
         return;
@@ -388,8 +428,8 @@ void CPU::check_interrupts() {
 
 
     // Check if LCD Status has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 1) &&
-        this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 1))
+    if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 1) == 1U &&
+        this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 1) == 1U)
     {
         // Reset interrupt user interrupt bit
         this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 1, 0);
@@ -402,14 +442,20 @@ void CPU::check_interrupts() {
         this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
         this->r_pc.set_value(LCDC_STATUS_INTERRUPT_PTR_ADDR);
 
+        this->halt_state = false;
+
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+        this->current_op_ticks = 5;
+
         // Do not process any more interrupts
         return;
     }
 
 
     // Check if timer has been triggered and interrupt is enabled
-    if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 2) &&
-        this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 2))
+    if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 2) == 1U &&
+        this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 2) == 1U)
     {
         // Reset interrupt user interrupt bit
         this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 2, 0);
@@ -421,10 +467,48 @@ void CPU::check_interrupts() {
         // interrupt address
         this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
         this->r_pc.set_value(TIMER_INTERRUPT_PTR_ADDR);
-        //this->stepped_in = true;
+
+        // Unset HALT state
+        this->halt_state = false;
+
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+        this->current_op_ticks = 5;
 
         return;
     }
+
+    // Check if joypad has been triggered and interrupt is enabled
+    if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 3) == 1U &&
+        this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 3) == 1U)
+    {
+        // Reset interrupt user interrupt bit
+        this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 3, 0);
+
+        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+            std::cout << "Got JOYPAD INTERRUPT!" << std::endl;
+
+        // Push current pointer to stack and update PC to
+        // interrupt address
+        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+        this->r_pc.set_value(JOYPAD_INTERRUPT_PTR_ADDR);
+
+        // Unset HALT state
+        this->halt_state = false;
+
+        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+        this->current_op_ticks = 5;
+
+        return;
+    }
+}
+
+
+// Trigger joypad interrupt event
+void CPU::trigger_joypad_interrupt()
+{
+    this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 3, 1);
 }
 
 uint8_t CPU::execute_op_code(unsigned int op_val) {
@@ -1464,7 +1548,7 @@ uint8_t CPU::execute_op_code(unsigned int op_val) {
             t = 16;
             break;
         case 0xe8:
-            this->op_Add(&this->r_sp, this->get_inc_pc_val8s());
+            this->r_sp.set_value(this->op_Add(this->r_sp.get_value(), convert_signed_uint8_to_signed_int(this->get_inc_pc_val8())));
             t = 16;
             break;
         case 0xe9:
@@ -1516,7 +1600,8 @@ uint8_t CPU::execute_op_code(unsigned int op_val) {
             t = 16;
             break;
         case 0xf8:
-            this->op_LoadSpN(&this->r_hl);
+            // this->op_LoadSpN(&this->r_hl);
+            this->r_hl.set_value(this->op_Add(this->r_sp.get_value(), convert_signed_uint8_to_signed_int(this->get_inc_pc_val8())));
             t = 12;
             break;
         case 0xf9:
@@ -2492,13 +2577,17 @@ void CPU::set_half_carry(uint16_t original_val, uint16_t input) {
         (((original_val & 0x000f) + (input & 0x000f)) & 0x0010) == 0x0010 ? 1U : 0U);
 }
 void CPU::set_half_carry16(uint16_t original_val, uint16_t input) {
-    // @TODO Check this implimentation
+    // According to https://stackoverflow.com/questions/57958631/game-boy-half-carry-flag-and-16-bit-instructions-especially-opcode-0xe8,
+    // For 16-bit operations, half carry is *still* bits 3->4
+    // Have switched to use set_half_carry
     this->set_register_bit(
         &this->r_f,
         this->HALF_CARRY_FLAG_BIT,
         // XOR the original and new values' 5th BIT.
         // This means it will result in half carry if the value has changed.
-        (((original_val & 0x0fff) + (input & 0x0fff)) & 0x1000) ? 1U : 0U);
+        // (((original_val & 0x0f) + (input & 0x0f)) & 0x10) ? 1U : 0U);
+        // Test carry from bit 11
+        (((original_val & 0x0fff) + (input & 0x0fff)) & 0x1000) > 0U ? 1U : 0U);
 }
 void CPU::set_half_carry_sub(uint8_t original_val, uint8_t input) {
     // @TODO Check this implimentation
@@ -2539,6 +2628,7 @@ uint8_t CPU::get_inc_pc_val8()
     if (DEBUG || this->stepped_in)
         std::cout << "Got PC value from RAM: " << std::hex << (unsigned int)ori_val << " at " << (unsigned int)this->r_pc.get_value() << std::endl;
     uint8_t val;
+    // @TODO Why?!
     memcpy(&val, &ori_val, 1);
     this->r_pc.set_value(this->r_pc.get_value() + 1);
     return val;
@@ -2851,6 +2941,32 @@ void CPU::op_Add(reg16 *dest, int8_t val) {
     this->set_register_bit(&this->r_f, this->SUBTRACT_FLAG_BIT, 0U);
     this->set_register_bit(&this->r_f, this->ZERO_FLAG_BIT, 0U);
 }
+
+uint16_t CPU::op_Add(uint16_t original_value, int8_t val) {
+    this->data_conv32.bit16[0] = original_value;
+    this->data_conv32.bit16[1] = 0;
+    // Add to value of dest
+    uint16_t compare_val = (uint8_t)val;
+    if (val < 0) {
+        compare_val = 0xFFFF - (-1 - val);
+    }
+    this->data_conv32.bit32[0] += compare_val;
+
+    // Do not change zero flag, as some instructions do not change it (e.g. 09, 19, 29, 39)
+    // Reset subtract flag
+    this->set_register_bit(&this->r_f, this->SUBTRACT_FLAG_BIT, 0U);
+    this->set_register_bit(&this->r_f, this->ZERO_FLAG_BIT, 0U);
+
+    // Set carry flag based on carry from LS byte operation
+    this->set_register_bit(
+        &this->r_f, this->CARRY_FLAG_BIT,
+        (((compare_val & 0xFF) + (original_value & 0xFF)) & 0x100) == 0x100 ? 1U : 0U);
+
+    // Set half-carry flag based on carry from LS byte operation
+    this->set_half_carry(original_value & 0xFF, compare_val & 0xFF);
+    return this->data_conv32.bit16[0];
+}
+
 void CPU::op_Add(reg16 *dest) {
     // Get byte from next byte, treat as signed 8-bit value
     int8_t source = this->get_inc_pc_val8();
@@ -2900,18 +3016,18 @@ void CPU::op_Sub(uint8_t src) {
 //        this->set_register_bit(&this->r_f, this->CARRY_FLAG_BIT, 0U);
 //    }
 
-    if (this->op_val == 0xde) {
-    std::cout << std::endl;
-    std::cout << std::hex << "original value: " << (unsigned int)original_val << std::endl;
+    // if (this->op_val == 0xde) {
+    // std::cout << std::endl;
+    // std::cout << std::hex << "original value: " << (unsigned int)original_val << std::endl;
 
-    std::cout << std::hex << "value to remove: " << (unsigned int)src << std::endl;
+    // std::cout << std::hex << "value to remove: " << (unsigned int)src << std::endl;
 
-    std::cout << std::hex << "output value: " << (unsigned int)this->r_a.get_value() << std::endl;
-    std::cout << std::hex << "carry: " << (unsigned int)this->get_carry_flag() << std::endl;
-    std::cout << std::hex << "hary-carry: " << (unsigned int)this->get_half_carry_flag() << std::endl;
-    std::cout << std::hex << "zero: " << (unsigned int)this->get_zero_flag() << std::endl;
-    std::cout << std::hex << "subbtract: " << (unsigned int)this->get_subtract_flag() << std::endl;
-    }
+    // std::cout << std::hex << "output value: " << (unsigned int)this->r_a.get_value() << std::endl;
+    // std::cout << std::hex << "carry: " << (unsigned int)this->get_carry_flag() << std::endl;
+    // std::cout << std::hex << "hary-carry: " << (unsigned int)this->get_half_carry_flag() << std::endl;
+    // std::cout << std::hex << "zero: " << (unsigned int)this->get_zero_flag() << std::endl;
+    // std::cout << std::hex << "subbtract: " << (unsigned int)this->get_subtract_flag() << std::endl;
+    // }
 }
 
 void CPU::op_SBC(reg8 *src)
@@ -3359,9 +3475,16 @@ void CPU::op_RST(uint16_t memory_addr) {
 ////////////////////////// halty-waity-related OPs //////////////////////////
 
 void CPU::op_Halt() {
-    // Set DI state to pending, e.g.
-    // perform one more command before halting
-    this->halt_state = true;
+    // Halt CPU, if interrupts are enabled
+    if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED)
+    {
+        this->halt_state = true;
+    }
+    else
+    {
+        // Otherwise, skip an instruction
+        this->halt_duplicate_instruction = true;
+    }
 }
 
 void CPU::op_EI() {

@@ -66,6 +66,7 @@ public:
     bool is_running();
     void stop();
     void reset_state();
+    void trigger_joypad_interrupt();
     int get_tick_counter();
     
     void execute_terminal_command(char* cmd);
@@ -79,6 +80,7 @@ protected:
     };
     INTERRUPT_STATE interrupt_state;
     bool halt_state;
+    bool halt_duplicate_instruction;
     bool cb_state;
     bool stepped_in;
     unsigned int op_val;
@@ -110,7 +112,6 @@ protected:
 
     // Timer config
     const unsigned int TIMER_FREQ[4] = {4096, 262144, 65536, 16384};
-
 
     // Registers
     //  Accumulator
@@ -198,6 +199,7 @@ protected:
     void op_Add(reg8 *dest, uint16_t src);
     void op_Add(combined_reg *dest, uint32_t src);
     void op_Add(reg16 *dest, int8_t val);
+    uint16_t op_Add(uint16_t original_value, int8_t val);
     void op_Sub();
     void op_Sub(reg8 *src);
     void opm_Sub(uint16_t mem_addr);

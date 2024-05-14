@@ -25,12 +25,15 @@
 #define VBLANK_INTERRUPT_PTR_ADDR      0x0040
 #define LCDC_STATUS_INTERRUPT_PTR_ADDR 0x0048
 #define TIMER_INTERRUPT_PTR_ADDR       0x0050
+#define JOYPAD_INTERRUPT_PTR_ADDR      0x0060
 
 // Timer
 #define DIV_TIMER_DIVIDER_ADDRESS          0xff04
 #define TIMA_TIMER_COUNTER_ADDRESS         0xff05
 #define TMA_TIMER_INTERRUPT_MODULO_ADDRESS 0xff06
 #define TAC_TIMER_CONTROL_MEM_ADDRESS      0xff07
+
+#define IO_JOYPAD 0xFF00
 
 class TestRunner;
 
@@ -53,6 +56,19 @@ public:
     uint8_t stack_pop8(uint16_t &sp_val);
     uint16_t stack_pop(uint16_t &sp_val);
 
+    enum JOYPAD_BUTTONS {
+        A,
+        B,
+        START,
+        SELECT,
+        UP,
+        DOWN,
+        LEFT,
+        RIGHT,
+    };
+    bool joypad_state[8];
+    bool joypad_read_type;  // true == buttons, false == directions
+
     RamSubset get_character_ram();
     RamSubset get_bg_map_1();
     RamSubset get_bg_map_2();
@@ -69,7 +85,6 @@ public:
     uint8_t set_ram_bit(uint16_t address, uint8_t bit_shift, unsigned int val);
 
     uint16_t timer_itx;
-
 
 private:
     // @TODO Reduce this to exclude mappings to other

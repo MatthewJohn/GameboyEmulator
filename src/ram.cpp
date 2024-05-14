@@ -12,7 +12,7 @@
 #include "ram.h"
 #define DEBUG 0
 #define STACK_DEBUG 0
-#define DEBUG_ADDRESS 0xff0f
+#define DEBUG_ADDRESS 0x0
 
 RAM::RAM() {
     // Initialise memory to 0.
@@ -22,10 +22,39 @@ RAM::RAM() {
         this->memory[me] = 0;
         
     this->boot_rom_swapped = false;
+    this->joypad_read_type = false;
+    this->joypad_state[0] = false;
+    this->joypad_state[1] = false;
+    this->joypad_state[2] = false;
+    this->joypad_state[3] = false;
+    this->joypad_state[4] = false;
+    this->joypad_state[5] = false;
+    this->joypad_state[6] = false;
+    this->joypad_state[7] = false;
 }
 
-uint8_t RAM::get_val(uint16_t address) {
+uint8_t RAM::get_val(uint16_t address)
+{
     uint8_t val;
+    if (address == IO_JOYPAD) {
+        val = 0x1 << (this->joypad_read_type ? 4 : 5);
+        if (this->joypad_read_type == true)
+        {
+            val |= (this->joypad_state[this->JOYPAD_BUTTONS::START] ? 0U : 1U) << 3;
+            val |= (this->joypad_state[this->JOYPAD_BUTTONS::SELECT] ? 0U : 1U) << 2;
+            val |= (this->joypad_state[this->JOYPAD_BUTTONS::B] ? 0U : 1U) << 1;
+            val |= (this->joypad_state[this->JOYPAD_BUTTONS::A] ? 0U : 1U);
+        }
+        else
+        {
+            val |= (this->joypad_state[this->JOYPAD_BUTTONS::DOWN] ? 0U : 1U) << 3;
+            val |= (this->joypad_state[this->JOYPAD_BUTTONS::UP] ? 0U : 1U) << 2;
+            val |= (this->joypad_state[this->JOYPAD_BUTTONS::LEFT] ? 0U : 1U) << 1;
+            val |= (this->joypad_state[this->JOYPAD_BUTTONS::RIGHT] ? 0U : 1U);
+        }
+        return val;
+    }
+
     if (address > this->memory_max)
         std::cout << std::hex << "ERROR: Got from outside RAM (" << address << "): " << std::endl;
     memcpy(&val, &this->memory[address], 1);
@@ -87,7 +116,6 @@ uint16_t RAM::stack_pop(uint16_t &sp_val) {
 }
 
 void RAM::set(uint16_t address, uint8_t val) {
-
     // Check for any overrides/special cases for addresses
     switch (address) {
         case LCDC_LY_ADDR:
@@ -106,6 +134,18 @@ void RAM::set(uint16_t address, uint8_t val) {
             // the internal timer
             this->timer_itx = 0;
             val = 0;
+            break;
+
+        case IO_JOYPAD:
+            if ((val & 0x10) == 0x00)
+            {
+                this->joypad_read_type = false;
+            }
+            // If buttons flag has been set to 0
+            else if ((val & 0x20) == 0x00)
+            {
+                this->joypad_read_type = true;
+            }
             break;
     }
 

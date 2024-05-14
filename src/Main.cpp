@@ -42,7 +42,7 @@ void handle_terminal_entry(CPU* cpu_inst, VPU* vpu_inst, RAM* ram_inst)
 
 int main(int argc, char *args[])
 {
-    arguments_t arguments = {0, 0, 0, 0};
+    arguments_t arguments = {{0, 0, 0, 0}};
 
 
     for(;;)
@@ -142,6 +142,8 @@ int main(int argc, char *args[])
                 break;
             case VpuEventType::TERMINAL:
                 handle_terminal_entry(cpu_inst, vpu_inst, ram_inst);
+            case VpuEventType::JOYPAD_INTERRUPT:
+                cpu_inst->trigger_joypad_interrupt();
                 break;
             default:
                 break;

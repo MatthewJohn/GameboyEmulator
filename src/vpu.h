@@ -20,7 +20,8 @@ struct vec_2d {
 enum VpuEventType {
     NONE,
     EXIT,
-    TERMINAL
+    TERMINAL,
+    JOYPAD_INTERRUPT,
 };
 
 class VPU {
