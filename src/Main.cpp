@@ -33,6 +33,8 @@ void handle_terminal_entry(CPU* cpu_inst, VPU* vpu_inst, RAM* ram_inst)
         // Check CPU command
         if (strcmp(first_char, "c") == 0)
             cpu_inst->execute_terminal_command(cmd_in);
+        else if (strcmp(cmd_in, "exit"))
+            break;
         else
             std::cout << "Unrecognised target: " << cmd_in[0] << std::endl;
 
