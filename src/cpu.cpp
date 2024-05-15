@@ -229,14 +229,8 @@ void CPU::tick() {
 
     // Does this need to go after processing the current instruction?
     // Check for interrupts if internal state is true
-    if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
-            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
-    {
-        if (!this->cb_state)
-            this->check_interrupts();
-        else
-            std::cout <<"IGNOREING INTERUPT DUE TO CB_STATE!" << std::endl;
-    }
+    if (!this->cb_state)
+        this->check_interrupts();
 
     // Check if interrupt state is in a pending state
     // and move to actual state, since a clock cycle has been waited
@@ -403,27 +397,37 @@ void CPU::check_interrupts() {
     if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 0) == 1U &&
         this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 0) == 1U)
     {
+        // If IME is enabled, handle the interrupt
+        if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
+        {
+            // Reset interrupt user interrupt bit
+            this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 0, 0);
 
-        // Reset interrupt user interrupt bit
-        this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 0, 0);
+            if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+                std::cout << "Got VLBANK INTERRUPT!" << std::endl;
 
-        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
-            std::cout << "Got VLBANK INTERRUPT!" << std::endl;
+            // Push current pointer to stack and update PC to
+            // interrupt address
+            this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+            this->r_pc.set_value(VBLANK_INTERRUPT_PTR_ADDR);
 
-        // Push current pointer to stack and update PC to
-        // interrupt address
-        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
-        this->r_pc.set_value(VBLANK_INTERRUPT_PTR_ADDR);
+            // Set delay for handling 5 cycles, see:
+            this->current_op_ticks = 5;
+
+            this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+            // Do not process any more interrupts
+            return;
+        }
+        else if (this->halt_state == true)
+        {
+            // If IME is not enabled, but system is in halt state,
+            // trigger re-run of previous instruction
+            this->halt_duplicate_instruction = true;
+        }
         
         this->halt_state = false;
-
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
-
-        // Set delay for handling 5 cycles, see:
-        this->current_op_ticks = 5;
-
-        // Do not process any more interrupts
-        return;
     }
 
 
@@ -431,25 +435,35 @@ void CPU::check_interrupts() {
     if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 1) == 1U &&
         this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 1) == 1U)
     {
-        // Reset interrupt user interrupt bit
-        this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 1, 0);
+        // If IME is enabled, handle the interrupt
+        if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
+        {
+            // Reset interrupt user interrupt bit
+            this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 1, 0);
 
-        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
-            std::cout << "Got STAT INTERRUPT!" << std::endl;
+            if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+                std::cout << "Got STAT INTERRUPT!" << std::endl;
 
-        // Push current pointer to stack and update PC to
-        // interrupt address
-        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
-        this->r_pc.set_value(LCDC_STATUS_INTERRUPT_PTR_ADDR);
+            // Push current pointer to stack and update PC to
+            // interrupt address
+            this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+            this->r_pc.set_value(LCDC_STATUS_INTERRUPT_PTR_ADDR);
+
+            this->current_op_ticks = 5;
+
+            this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+            return;
+        }
+        else if (this->halt_state == true)
+        {
+            // If IME is not enabled, but system is in halt state,
+            // trigger re-run of previous instruction
+            this->halt_duplicate_instruction = true;
+        }
 
         this->halt_state = false;
-
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
-
-        this->current_op_ticks = 5;
-
-        // Do not process any more interrupts
-        return;
     }
 
 
@@ -457,50 +471,72 @@ void CPU::check_interrupts() {
     if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 2) == 1U &&
         this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 2) == 1U)
     {
-        // Reset interrupt user interrupt bit
-        this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 2, 0);
+        // If IME is enabled, handle the interrupt
+        if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
+        {
+            // Reset interrupt user interrupt bit
+            this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 2, 0);
 
-        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
-            std::cout << "Got TIMER INTERRUPT!" << std::endl;
+            if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+                std::cout << "Got TIMER INTERRUPT!" << std::endl;
 
-        // Push current pointer to stack and update PC to
-        // interrupt address
-        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
-        this->r_pc.set_value(TIMER_INTERRUPT_PTR_ADDR);
+            // Push current pointer to stack and update PC to
+            // interrupt address
+            this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+            this->r_pc.set_value(TIMER_INTERRUPT_PTR_ADDR);
+
+            this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+            this->current_op_ticks = 5;
+
+            return;
+        }
+        else if (this->halt_state == true)
+        {
+            // If IME is not enabled, but system is in halt state,
+            // trigger re-run of previous instruction
+            this->halt_duplicate_instruction = true;
+        }
 
         // Unset HALT state
         this->halt_state = false;
-
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
-
-        this->current_op_ticks = 5;
-
-        return;
     }
 
     // Check if joypad has been triggered and interrupt is enabled
     if (this->ram->get_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 3) == 1U &&
         this->ram->get_ram_bit(INTERRUPT_IE_REGISTER_ADDRESS, 3) == 1U)
     {
-        // Reset interrupt user interrupt bit
-        this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 3, 0);
+        // If IME is enabled, handle the interrupt
+        if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED ||
+            this->interrupt_state == this->INTERRUPT_STATE::PENDING_DISABLE)
+        {
+            // Reset interrupt user interrupt bit
+            this->ram->set_ram_bit(INTERRUPT_IF_REGISTER_ADDRESS, 3, 0);
 
-        if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
-            std::cout << "Got JOYPAD INTERRUPT!" << std::endl;
+            if (INTERRUPT_DEBUG || DEBUG || this->stepped_in)
+                std::cout << "Got JOYPAD INTERRUPT!" << std::endl;
 
-        // Push current pointer to stack and update PC to
-        // interrupt address
-        this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
-        this->r_pc.set_value(JOYPAD_INTERRUPT_PTR_ADDR);
+            // Push current pointer to stack and update PC to
+            // interrupt address
+            this->ram->stack_push(this->r_sp.get_pointer(), this->r_pc.get_value());
+            this->r_pc.set_value(JOYPAD_INTERRUPT_PTR_ADDR);
+
+            this->current_op_ticks = 5;
+
+            this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
+
+            return;
+        }
+        else if (this->halt_state == true)
+        {
+            // If IME is not enabled, but system is in halt state,
+            // trigger re-run of previous instruction
+            this->halt_duplicate_instruction = true;
+        }
 
         // Unset HALT state
         this->halt_state = false;
-
-        this->interrupt_state = this->INTERRUPT_STATE::DISABLED;
-
-        this->current_op_ticks = 5;
-
-        return;
     }
 }
 
@@ -3475,16 +3511,8 @@ void CPU::op_RST(uint16_t memory_addr) {
 ////////////////////////// halty-waity-related OPs //////////////////////////
 
 void CPU::op_Halt() {
-    // Halt CPU, if interrupts are enabled
-    if (this->interrupt_state == this->INTERRUPT_STATE::ENABLED)
-    {
-        this->halt_state = true;
-    }
-    else
-    {
-        // Otherwise, skip an instruction
-        this->halt_duplicate_instruction = true;
-    }
+    // Halt CPU
+    this->halt_state = true;
 }
 
 void CPU::op_EI() {
