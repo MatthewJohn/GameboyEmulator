@@ -333,16 +333,16 @@ bool CPU::get_timer_state()
 
 void CPU::increment_timer()
 {
-    // if (!this->get_timer_state())
-    // {
-    //     return;
-    // }
+    if (!this->get_timer_state())
+    {
+        return;
+    }
 
     unsigned int freq = this->TIMER_FREQ[this->ram->get_val(TAC_TIMER_CONTROL_MEM_ADDRESS) & 0x03];
     this->ram->timer_itx ++;
 
-    // // Set internal divider value to top byte of internal timer
-    // this->ram->v_set(DIV_TIMER_DIVIDER_ADDRESS, (this->ram->timer_itx >> 4) & 0xff);
+    // Set internal divider value to top byte of internal timer
+    this->ram->v_set(DIV_TIMER_DIVIDER_ADDRESS, (this->ram->timer_itx >> 4) & 0xff);
 
     // std::cout << "INcrmeenting timer!" << std::endl;
     // If CPU count since last tick is greater/equal to CPU frequency/timer frequency
@@ -354,7 +354,7 @@ void CPU::increment_timer()
     {
         this->ram->timer_itx = 0;
         uint8_t timer_value = this->ram->inc(TIMA_TIMER_COUNTER_ADDRESS);
-        //this->ram->v_set(DIV_TIMER_DIVIDER_ADDRESS, 0);
+        this->ram->v_set(DIV_TIMER_DIVIDER_ADDRESS, 0);
         //std::cout << "Timer tick!" << std::endl;
         
         // Check if timer overflowed
